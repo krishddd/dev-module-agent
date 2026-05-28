@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Financial DuckDB — Schema &amp; Pipeline Walkthrough</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a2332;
+      --text: #e6edf3;
+      --muted: #8b9cb3;
+      --accent: #58a6ff;
+      --border: #30363d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    header {
+      padding: 2rem 1.5rem 1rem;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #161b22 0%, var(--bg) 100%);
+    }
+    h1 { font-size: 1.65rem; font-weight: 600; margin: 0 0 0.5rem; }
+    header p { margin: 0; color: var(--muted); max-width: 52rem; }
+    nav {
+      padding: 1rem 1.5rem;
+      position: sticky;
+      top: 0;
+      background: rgba(15, 20, 25, 0.92);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+    }
+    nav a {
+      color: var(--accent);
+      text-decoration: none;
+      margin-right: 1.25rem;
+      font-size: 0.9rem;
+    }
+    nav a:hover { text-decoration: underline; }
+    main { max-width: 56rem; margin: 0 auto; padding: 1.5rem; }
+    section { margin-bottom: 2.75rem; }
+    h2 {
+      font-size: 1.25rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.35rem;
+      margin-top: 0;
+    }
+    h3 { font-size: 1.05rem; color: var(--muted); font-weight: 600; margin: 1.5rem 0 0.5rem; }
+    .mermaid {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+    }
+    table.data {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      margin: 1rem 0;
+    }
+    table.data th, table.data td {
+      border: 1px solid var(--border);
+      padding: 0.45rem 0.65rem;
+      text-align: left;
+    }
+    table.data th { background: var(--panel); color: var(--muted); font-weight: 600; }
+    ul.tight li { margin: 0.35rem 0; }
+    .callout {
+      background: var(--panel);
+      border-left: 4px solid var(--accent);
+      padding: 0.85rem 1rem;
+      margin: 1rem 0;
+      border-radius: 0 6px 6px 0;
+      font-size: 0.92rem;
+    }
+    code { background: #21262d; padding: 0.12rem 0.4rem; border-radius: 4px; font-size: 0.88em; }
+    footer { padding: 2rem 1.5rem; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Financial DuckDB — Visual walkthrough</h1>
+    <p>
+      Reference for the 26-table synthetic finance model used by the Grandmaster BI pipeline.
+      Generator: <code>setup_db.py</code> → <code>database/populate_master.py</code> → <code>database/populate_transactions.py</code>.
+    </p>
+  </header>
+  <nav>
+    <a href="#tables">26 tables</a>
+    <a href="#layers">Layers</a>
+    <a href="#populate">Populate order</a>
+    <a href="#er">Relationships</a>
+    <a href="#pipeline">13-node pipeline</a>
+    <a href="#improvements">Improvements</a>
+  </nav>
+  <main>
+    <section id="tables">
+      <h2>Table inventory</h2>
+      <table class="data">
+        <thead>
+          <tr><th>Layer</th><th>Tables</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Master / reference</td><td>companies, departments, cost_centers, chart_of_accounts, fiscal_periods, employees, vendors, customers, bank_accounts, products, tax_jurisdictions</td></tr>
+          <tr><td>Commercial</td><td>sales_orders, sales_order_lines, purchase_orders, purchase_order_lines</td></tr>
+          <tr><td>Financial</td><td>general_ledger, accounts_payable, accounts_receivable, payment_transactions, fixed_assets, budgets</td></tr>
+          <tr><td>Projects &amp; control</td><td>projects, expense_claims, intercompany_transactions, audit_log, exchange_rates</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="layers">
+      <h2>Logical layers</h2>
+      <p class="callout">Master data fans into orders and sub-ledgers; GL and cash sit at the center; audit and FX sit at the edge.</p>
+      <div class="mermaid">
+flowchart TB
+  subgraph L1["Layer 1 — Reference"]
+    companies[companies]
+    departments[departments]
+    cost_centers[cost_centers]
+    chart_of_accounts[chart_of_accounts]
+    fiscal_periods[fiscal_periods]
+    employees[employees]
+    vendors[vendors]
+    customers[customers]
+    bank_accounts[bank_accounts]
+    products[products]
+    tax_jurisdictions[tax_jurisdictions]
+  end
+  subgraph L2["Layer 2 — Orders"]
+    sales_orders[sales_orders]
+    sol[sales_order_lines]
+    purchase_orders[purchase_orders]
+    pol[purchase_order_lines]
+  end
+  subgraph L3["Layer 3 — Ledger &amp; cash"]
+    general_ledger[general_ledger]
+    ap[accounts_payable]
+    ar[accounts_receivable]
+    pay[payment_transactions]
+    fa[fixed_assets]
+    bud[budgets]
+  end
+  subgraph L4["Layer 4 — Projects &amp; ops"]
+    projects[projects]
+    expc[expense_claims]
+    ic[intercompany_transactions]
+    audit[audit_log]
+    fx[exchange_rates]
+  end
+  companies --> departments
+  companies --> cost_centers
+  companies --> bank_accounts
+  departments --> cost_centers
+  departments --> employees
+  companies --> sales_orders
+  customers --> sales_orders
+  sales_orders --> sol
+  products --> sol
+  companies --> purchase_orders
+  vendors --> purchase_orders
+  purchase_orders --> pol
+  chart_of_accounts --> general_ledger
+  fiscal_periods --> general_ledger
+  companies --> general_ledger
+  vendors --> ap
+  customers --> ar
+  bank_accounts --> pay
+      </div>
+    </section>
+
+    <section id="populate">
+      <h2>Generator order</h2>
+      <p>Matches <code>populate_transactions()</code> call sequence (after master load).</p>
+      <div class="mermaid">
+flowchart LR
+  A[Master data] --> B[exchange_rates]
+  B --> C[sales_orders + lines]
+  C --> D[purchase_orders + lines]
+  D --> E[general_ledger]
+  E --> F[AP / AR]
+  F --> G[payments]
+  G --> H[fixed_assets]
+  H --> I[budgets]
+  I --> J[projects]
+  J --> K[expense_claims]
+  K --> L[intercompany]
+  L --> M[audit_log]
+      </div>
+    </section>
+
+    <section id="er">
+      <h2>Core relationships</h2>
+      <div class="mermaid">
+erDiagram
+  companies ||--o{ departments : has
+  companies ||--o{ bank_accounts : has
+  departments ||--o{ employees : employs
+  customers ||--o{ sales_orders : places
+  sales_orders ||--|{ sales_order_lines : contains
+  products ||--o{ sales_order_lines : line
+  vendors ||--o{ purchase_orders : supplies
+  purchase_orders ||--|{ purchase_order_lines : contains
+  companies ||--o{ general_ledger : posts
+  chart_of_accounts ||--o{ general_ledger : account
+  companies ||--o{ accounts_payable : owes
+  companies ||--o{ accounts_receivable : bills
+  bank_accounts ||--o{ payment_transactions : cash
+      </div>
+    </section>
+
+    <section id="pipeline">
+      <h2>Application pipeline (13 nodes)</h2>
+      <p>Implemented in <code>pipeline/graph.py</code> as <code>FinancialPipeline.run()</code>. Forecasting and simulation are routed separately in <code>server/app.py</code> (not inside this linear chain).</p>
+      <div class="mermaid">
+flowchart TD
+  N1[1 Security scan] --> N2[2 Semantic cache]
+  N2 --> N3[3 Schema linking]
+  N3 --> N4[4 SQL generation]
+  N4 --> N5[5 SQL validation]
+  N5 --> N6[6 SQL execution + retry]
+  N6 --> N7[7 Property tests]
+  N7 --> N8[8 Metamorphic tests]
+  N8 --> N9[9 Interpretation]
+  N9 --> N10[10 Report]
+  N10 --> N11[11 Chart]
+  N11 --> N12[12 Cache store]
+  N12 --> N13[13 Snapshot]
+  N2 -.->|cache hit| N11
+      </div>
+      <p style="color: var(--muted); font-size: 0.9rem;">Dotted path: on cache hit, the pipeline skips SQL generation and jumps to chart + snapshot.</p>
+    </section>
+
+    <section id="improvements">
+      <h2>Recommended improvements</h2>
+      <h3>Database generator</h3>
+      <ul class="tight">
+        <li><strong>Single writer:</strong> Avoid running two <code>setup_db.py</code> jobs against the same <code>financial.duckdb</code> file (lock / partial files).</li>
+        <li><strong>Windows console:</strong> <code>setup_db.py</code> configures UTF-8 stdio when possible; keep summary lines ASCII-safe for legacy consoles.</li>
+        <li><strong>Volume vs runtime:</strong> Large GL / audit batches trade generation time for row count; tune Gaussian multipliers in <code>populate_transactions.py</code> if builds are too slow.</li>
+        <li><strong>Integrity checks:</strong> Optional post-build SQL: FK spot-checks, <code>COUNT(*)</code> per table, sample joins (SO → lines → products).</li>
+      </ul>
+      <h3>Pipeline</h3>
+      <ul class="tight">
+        <li><strong>LangGraph (optional):</strong> The pipeline is imperative today; migrating to LangGraph would give first-class branching, retries, and observability — higher effort.</li>
+        <li><strong>Cache-hit path:</strong> Cache hits skip validation and property tests; document or optionally run lightweight checks for compliance-sensitive deployments.</li>
+        <li><strong>Structured metrics:</strong> Emit timing per node (latency, token usage) to logs or OpenTelemetry for production tuning.</li>
+        <li><strong>Forecast vs SQL:</strong> Keep router logic in one place (e.g. single intent detector) so <code>/api/ask</code> and streaming endpoints stay consistent.</li>
+      </ul>
+      <h3>Operations</h3>
+      <ul class="tight">
+        <li><strong>Google integration:</strong> Refresh OAuth <code>token.json</code>; fill <code>.env</code> for Gmail/Sheets if using delivery features.</li>
+        <li><strong>Health checks:</strong> Use <code>GET /api/health</code> and <code>GET /api/delivery/health</code> after deploy.</li>
+      </ul>
+    </section>
+  </main>
+  <footer>
+    Dev_Module_Agent — <code>docs/db_walkthrough.html</code> — Mermaid diagrams load from CDN; use a local HTTP server if <code>file://</code> blocks scripts in your browser.
+  </footer>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: "dark",
+      securityLevel: "loose",
+      flowchart: { curve: "basis" }
+    });
+  </script>
+</body>
+</html>

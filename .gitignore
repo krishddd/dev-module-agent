@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+venv/
+.venv/
+env/
+dist/
+build/
+
+# IDE / Claude
+.claude/
+.idea/
+.vscode/
+
+# Secrets (critical)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+client_secret*.json
+credentials.json
+token.json
+service-account*.json
+auth_google_creds.json
+oauth*.json
+
+# Databases / data
+*.duckdb
+*.sqlite3
+*.db
+qdrant_data/
+chroma_db/
+data/chroma/
+snapshots/
+training_data/
+data/*.pkl
+
+# Generated
+results/
+logs/
+*.log
+
+# Large docs
+*.docx
+*.pdf
+
+# OS
+.DS_Store
+Thumbs.db

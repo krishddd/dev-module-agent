@@ -1,0 +1,40 @@
+# ============================================
+# Financial SQL Agent — Docker Compose
+# ============================================
+# Provides Qdrant vector DB with persistent storage.
+# The FastAPI app runs natively (needs Ollama on host).
+#
+# Usage:
+#   docker compose up -d          # start Qdrant
+#   python server/app.py          # start FastAPI app
+#
+# To stop:
+#   docker compose down
+
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: financial-agent-qdrant
+    ports:
+      - "6333:6333"   # REST API
+      - "6334:6334"   # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+    environment:
+      QDRANT__SERVICE__GRPC_PORT: 6334
+      QDRANT__LOG_LEVEL: INFO
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:6333/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+volumes:
+  qdrant_data:
+    driver: local
